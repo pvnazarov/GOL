@@ -1,8 +1,9 @@
 // Fetches a single book's zip on demand, unzips it client-side (JSZip),
 // and renders it as readable typography. The old collections are plain UTF-8
 // .txt files (confirmed -- see scripts/check_encoding.py); newer sets may hold
-// a FictionBook .fb2 instead, which fb2.js renders. Either way there is no
-// per-book HTML/CSS to sandbox.
+// a FictionBook .fb2 instead, which fb2.js renders. The "articles" library
+// holds self-contained .html pages; those are the only books with their own
+// HTML/CSS/JS, and main.js runs them in a sandboxed iframe.
 //
 // Legacy cover-page ASCII art / box-drawing banners only line up in a
 // monospace font, so lines that look like "graphics" (few letters, lots of
@@ -84,7 +85,7 @@ export function loadFb2() {
   return import(`./fb2.js?v=${FB2_VERSION}`);
 }
 
-// Returns {format: "txt" | "fb2", text}.
+// Returns {format: "txt" | "fb2" | "html", text}.
 export async function fetchBook(path) {
   if (bookCache.has(path)) return bookCache.get(path);
   // cache: "no-cache" revalidates with the server (a cheap 304 when unchanged), so a
@@ -97,9 +98,14 @@ export async function fetchBook(path) {
   if (!names.length) throw new Error("Archive is empty");
   const target = names.find((n) => n.toLowerCase().endsWith(".txt"))
     || names.find((n) => n.toLowerCase().endsWith(".fb2"))
+    || names.find((n) => /\.html?$/i.test(n))
     || names[0];
   let book;
-  if (target.toLowerCase().endsWith(".fb2")) {
+  if (/\.html?$/i.test(target)) {
+    // A self-contained HTML article (the "articles" library); main.js shows it
+    // in a sandboxed frame. Always UTF-8 (scripts/articles/build.py writes it).
+    book = { format: "html", text: await zip.files[target].async("string") };
+  } else if (target.toLowerCase().endsWith(".fb2")) {
     // FB2 declares its own encoding in the XML header, so decode from bytes.
     const [{ decodeFb2 }, bytes] = await Promise.all([
       loadFb2(), zip.files[target].async("uint8array")]);

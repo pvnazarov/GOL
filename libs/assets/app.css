@@ -513,6 +513,16 @@ body[data-view="book"] .bg-layer { display: none; }
 /* FictionBook (.fb2) books -- structured XML rendered by fb2.js, unlike the
    plain .txt books above whose line breaks are meaningful. */
 .reader-article.fb2 p { white-space: normal; margin: 0 0 0.6em; }
+/* HTML articles (main.js renderHtmlArticle): the page brings its own layout,
+   colours and fonts, so the reader box only frames it. The frame's height is
+   set from the page's reported height; color-scheme makes the page's
+   prefers-color-scheme follow GOL's light/dark choice, not just the OS. */
+.reader-article.html { padding: 0; overflow: hidden; background: transparent; max-width: none; }
+/* An open HTML article spans the full window, edge to edge like the header
+   (both keep 16px side padding), instead of #app's usual max width. */
+#app:has(.reader-article.html) { max-width: none; }
+.article-frame { display: block; width: 100%; height: 80vh; border: 0; color-scheme: light; }
+[data-theme="dark"] .article-frame { color-scheme: dark; }
 .reader-article.fb2 a { color: var(--accent); }
 .reader-article.fb2 [id] {
   /* jump targets must clear the fixed topbar + sticky reader toolbar */

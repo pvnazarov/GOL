@@ -19,7 +19,7 @@
   },
   {
     "id": "izbrannoe",
-    "label": "Избранное",
+    "label": "Избранное (Selected)",
     "categoryCount": 2,
     "bookCount": 13,
     "categoryNotes": {
@@ -182,6 +182,26 @@
         ],
         [
           "Статьи написаны ИИ (Claude) по общеизвестным сведениям и могут содержать неточности."
+        ]
+      ]
+    }
+  },
+  {
+    "id": "articles",
+    "label": "Статьи (Articles)",
+    "categoryCount": 1,
+    "bookCount": 2,
+    "note": {
+      "title": "О разделе",
+      "paragraphs": [
+        [
+          "Учебные статьи с иллюстрациями, формулами и интерактивными примерами — то, что не укладывается в обычную книгу. Каждая статья выходит на русском и английском языках."
+        ],
+        [
+          "Educational articles with diagrams, formulas and interactive examples. Each article is published in Russian and English."
+        ],
+        [
+          "Статьи подготовлены с помощью ИИ (ChatGPT, Claude) и проверены по первоисточникам, указанным в конце каждой статьи."
         ]
       ]
     }

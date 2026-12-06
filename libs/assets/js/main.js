@@ -92,8 +92,8 @@ fontFamilyBtn.addEventListener("click", () => {
   const next = order[(order.indexOf(getFontFamily()) + 1) % order.length];
   refreshFontFamilyBtn(setFontFamily(next));
 });
-fontDecBtn.addEventListener("click", () => refreshFontVal(setFontSize(getFontSize() - 1)));
-fontIncBtn.addEventListener("click", () => refreshFontVal(setFontSize(getFontSize() + 1)));
+fontDecBtn.addEventListener("click", () => { refreshFontVal(setFontSize(getFontSize() - 1)); sendArticleZoom(); });
+fontIncBtn.addEventListener("click", () => { refreshFontVal(setFontSize(getFontSize() + 1)); sendArticleZoom(); });
 refreshFontFamilyBtn(setFontFamily(getFontFamily()));
 refreshFontVal(setFontSize(getFontSize()));
 
@@ -346,6 +346,8 @@ async function renderBookView(bookPath, fromHash) {
     if (book.format === "fb2") {
       const { parseFb2, renderFb2 } = await loadFb2();
       renderFb2(article, parseFb2(book.text));
+    } else if (book.format === "html") {
+      renderHtmlArticle(article, book.text, title);
     } else {
       renderBookContent(article, book.text);
     }
@@ -357,6 +359,98 @@ async function renderBookView(bookPath, fromHash) {
     showError(`Could not open this book.`, err.message);
     showStatus("Error loading book");
   }
+}
+
+// ---------- HTML articles ----------
+// Books in the "articles" library are self-contained HTML pages (inline CSS,
+// SVG, MathML and small interactive scripts; built by scripts/articles/build.py).
+// They run in a sandboxed iframe: scripts may run, but the page gets an opaque
+// origin, so it cannot reach GOL's DOM, storage or cookies. The page is loaded
+// from a blob: URL, not srcdoc: in a srcdoc frame "#anchor" links resolve
+// against GOL's own URL and would load GOL inside the frame.
+//
+// GOL appends a small bridge to the page:
+// - a style that drops the page's own background card, so the article fills
+//   the reader box as one frame (no page-inside-a-page), and turns off the
+//   frame's own scrolling: the frame is as tall as the page and the GOL view
+//   scrolls as one;
+// - a script that reports the page height, turns in-page links into scroll
+//   requests for GOL, and applies GOL's A-/A+ size as a zoom of the page.
+const ARTICLE_BASE_FONT = 18; // GOL's default reader size = the page at zoom 1
+const ARTICLE_BRIDGE = `<style>
+html, body { overflow: hidden !important; }
+body { background: var(--paper) !important; }
+main { max-width: none !important; margin: 0 !important; border: 0 !important;
+  border-radius: 0 !important; box-shadow: none !important;
+  padding: 28px clamp(16px, 4vw, 56px) !important; }
+</style><script>(() => {
+  const post = (m) => parent.postMessage(Object.assign({ gol: 1 }, m), "*");
+  const zoom = () => parseFloat(document.body.style.zoom) || 1;
+  const report = () => post({ height: Math.ceil(document.body.getBoundingClientRect().height) });
+  new ResizeObserver(report).observe(document.body);
+  addEventListener("load", report);
+  addEventListener("message", (e) => {
+    if (e.source !== parent || !e.data || typeof e.data.golZoom !== "number") return;
+    document.body.style.zoom = e.data.golZoom;
+    report();
+  });
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest("a[href]");
+    if (!a) return;
+    const href = a.getAttribute("href");
+    if (href.startsWith("#")) {
+      e.preventDefault();
+      const id = decodeURIComponent(href.slice(1));
+      const target = id === "top" ? document.body : document.getElementById(id);
+      if (target) post({ scrollTo: target.getBoundingClientRect().top - document.body.getBoundingClientRect().top });
+    } else if (/^https?:/i.test(a.href)) {
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+    }
+  }, true);
+  post({ ready: 1 });
+})();<\/script>`;
+
+let articleFrame = null;
+let articleUrl = null;
+
+function articleZoom() {
+  return getFontSize() / ARTICLE_BASE_FONT;
+}
+
+function sendArticleZoom() {
+  if (articleFrame && articleFrame.isConnected && articleFrame.contentWindow) {
+    articleFrame.contentWindow.postMessage({ golZoom: articleZoom() }, "*");
+  }
+}
+
+window.addEventListener("message", (e) => {
+  if (!articleFrame || e.source !== articleFrame.contentWindow || !e.data || !e.data.gol) return;
+  if (e.data.ready) sendArticleZoom();
+  if (typeof e.data.height === "number" && e.data.height > 0) {
+    articleFrame.style.height = e.data.height + "px";
+  }
+  if (typeof e.data.scrollTo === "number") {
+    const toolbar = document.querySelector(".reader-toolbar");
+    const offset = topbarEl.offsetHeight + (toolbar ? toolbar.offsetHeight : 0) + 8;
+    const top = articleFrame.getBoundingClientRect().top + window.scrollY + e.data.scrollTo - offset;
+    window.scrollTo({ top: Math.max(0, top), behavior: "auto" });
+  }
+});
+
+function renderHtmlArticle(container, html, title) {
+  if (articleUrl) URL.revokeObjectURL(articleUrl);
+  container.classList.add("html");
+  const frame = document.createElement("iframe");
+  frame.className = "article-frame";
+  frame.title = title;
+  frame.setAttribute("sandbox", "allow-scripts allow-popups allow-popups-to-escape-sandbox");
+  const end = html.lastIndexOf("</body>");
+  const page = end < 0 ? html + ARTICLE_BRIDGE : html.slice(0, end) + ARTICLE_BRIDGE + html.slice(end);
+  articleUrl = URL.createObjectURL(new Blob([page], { type: "text/html" }));
+  frame.src = articleUrl;
+  articleFrame = frame;
+  container.appendChild(frame);
 }
 
 function escapeHtml(text) {

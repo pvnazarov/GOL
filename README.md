@@ -386,6 +386,30 @@ Rebuild with `python3 scripts/constants/build.py && .venv/bin/python scripts/bui
 A library with only one category (as here) lists its books right on the library page
 (`#/libraries/constants`); the category URL still works.
 
+**«Статьи (Articles)»** (`libs/articles/<CAT>/`) holds illustrated articles that are
+not plain text: inline SVG figures, MathML formulas, small interactive demos. Each
+book is `<stem>.html.zip` holding one self-contained `.html` (inline CSS and
+scripts). The reader (`renderHtmlArticle` in `main.js`) shows it in a sandboxed
+iframe (`allow-scripts allow-popups`, opaque origin: no access to GOL's DOM or
+storage), loaded from a `blob:` URL so `#anchor` links stay inside the page. GOL
+appends a bridge to the page: a style that drops the page's own background card
+(the article fills the reader box as one frame) and turns off the frame's own
+scrolling, and a script that reports the page height (the frame grows to fit),
+turns in-page links into parent scrolls, and applies the A−/A+ size as a CSS
+`zoom` of the page (18 px = zoom 1). The frame's `color-scheme` follows GOL's theme,
+so the page's `prefers-color-scheme` styles match it. The catalogue reads title and
+author from `<title>` and `<meta name="author">`. Sources live in
+`scripts/articles/<name>/`: one Markdown file per language with a front-matter
+block (`title`, `subtitle`, `author`, `date`, `lang`, `category`, `toc_title`,
+`top_link`, `footer`), figures in `figs/<lang>/<key>.html` that replace
+`<!-- FIG:key -->…<!-- /FIG -->` blocks (the block's text is the plain-Markdown
+fallback), and shared `article.css`/`svg_defs.html`. Build with
+`python3 scripts/articles/build.py [name] && .venv/bin/python scripts/build_catalog.py`
+(needs pandoc; formulas `$$…$$` become MathML). Each article is published in Russian and English
+(`<stem>_ru.md`, `<stem>_en.md`; order in `book_order.json`). For the SSH article
+`scripts/articles/ssh_protocol/figs_en.py` makes `figs/en/` from `figs/ru/` with a
+label translation table.
+
 **Adding books from lib.ru.** lib.ru's own FB2/EPUB exports are unreliable (the
 Шумил set came as empty `.fb2.zip` files and EPUBs with all paragraphs flattened
 into one). The book page itself keeps the original layout — indented

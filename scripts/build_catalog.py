@@ -38,8 +38,10 @@ Output (written to <libs_dir>/data/):
                      (claude-haiku, then GigaChat Q4_K_M; SUMMARY_SKIP_BOOKS left out)
 """
 import argparse
+import html
 import io
 import json
+import re
 import shutil
 import sys
 import zipfile
@@ -135,7 +137,8 @@ def read_fb2_meta(zip_path: Path):
         with zipfile.ZipFile(zip_path) as zf:
             names = [n for n in zf.namelist() if n.lower().endswith(".fb2")]
             if not names:
-                return None
+                pages = [n for n in zf.namelist() if n.lower().endswith((".html", ".htm"))]
+                return read_html_meta(zf.read(pages[0]).decode("utf-8")) if pages else None
             data = zf.read(names[0])
         if not data:
             return None
@@ -159,6 +162,23 @@ def read_fb2_meta(zip_path: Path):
         "author": ", ".join(authors),
         "title": " ".join((info.findtext(f"{FB2_NS}book-title") or "").split()),
         "size_kb": round(text_bytes / 1024),
+    }
+
+
+def read_html_meta(page: str):
+    """{author, title, size_kb} of a self-contained HTML article (libs/articles,
+    see scripts/articles/build.py): <title>, <meta name="author">, and the size
+    of the visible text of <main> (no CSS, scripts or SVG markup)."""
+    def find(pattern):
+        m = re.search(pattern, page, re.S | re.I)
+        return html.unescape(m.group(1)).strip() if m else ""
+    main_part = find(r"<main[^>]*>(.*)</main>") or page
+    text = re.sub(r"<(script|style|svg|math)\b.*?</\1>", " ", main_part, flags=re.S | re.I)
+    text = html.unescape(re.sub(r"<[^>]+>", " ", text))
+    return {
+        "author": find(r'<meta name="author" content="([^"]*)"'),
+        "title": " ".join(find(r"<title>(.*?)</title>").split()),
+        "size_kb": round(len(" ".join(text.split()).encode("utf-8")) / 1024),
     }
 
 
